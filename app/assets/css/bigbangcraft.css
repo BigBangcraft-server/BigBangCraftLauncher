@@ -140,3 +140,91 @@ button:focus-visible, a:focus-visible {
     background: #f6cf85;
     border-color: #f6cf85;
 }
+
+#landingContainer > #upper {
+    display: grid;
+    grid-template-columns: clamp(95px, 15vw, 240px) minmax(0, 1fr) minmax(230px, auto);
+    padding-inline-end: clamp(20px, 3vw, 60px);
+}
+
+#landingContainer > #upper > #left,
+#landingContainer > #upper > #right,
+#landingContainer > #upper > .bbc-season {
+    width: auto;
+}
+
+#landingContainer > #upper > #right {
+    justify-content: flex-end;
+}
+
+#rightContainer {
+    align-items: flex-end;
+}
+
+#user_content {
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: #071714e6;
+}
+
+#avatarContainer {
+    flex: 0 0 auto;
+}
+
+.bbc-player-details {
+    display: grid;
+    gap: 6px;
+    justify-items: end;
+    max-width: clamp(140px, 19vw, 290px);
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+#user_text {
+    position: static;
+    min-width: 0;
+    font-size: 15px;
+    letter-spacing: normal;
+}
+
+#bbc-network-nickname {
+    font-size: 12px;
+    color: #d2e5dc;
+}
+
+#mediaContent {
+    margin-inline-end: 12px;
+}
+
+#landingContainer > #lower > #left #content {
+    top: 0;
+    left: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.bbc-settings {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 46px;
+    padding: 8px 14px;
+    border: 1px solid #769188;
+    border-radius: 9px;
+    background: #243a32;
+    color: #f3f8ed;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.bbc-settings img {
+    width: 25px;
+    height: 25px;
+    filter: brightness(0) invert(1);
+}
+
+.bbc-settings:hover {
+    background: #335347;
+}

@@ -161,7 +161,11 @@ function updateSelectedAccount(authUser){
             document.getElementById('avatarContainer').style.backgroundImage = `url('https://mc-heads.net/body/${avatarId}/right')`
         }
     }
-    user_text.textContent = ConfigManager.getBigBangCraftNickname() || username
+    const nickname = ConfigManager.getBigBangCraftNickname()
+    const networkNickname = document.getElementById('bbc-network-nickname')
+    user_text.textContent = username
+    networkNickname.hidden = !nickname
+    networkNickname.textContent = nickname ? `Nick da rede: ${nickname}` : ''
 }
 updateSelectedAccount(ConfigManager.getOfflineAccount())
 

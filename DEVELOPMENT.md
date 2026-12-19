@@ -71,4 +71,20 @@ do ZIP exportado (ou o caminho indicado por `--notes`), o texto é incluído em
 `servers[].notes` e exibido na tela de atualizações do launcher. As referências
 externas usam o Modrinth e os links permitidos no manifesto CurseForge. O Nginx
 atende a release imutável e o canal ativo por `deploy/nginx/launcher.conf`.
-Atualizações do aplicativo são independentes do modpack e ainda estão desativadas.
+
+## Atualizações do launcher
+
+As atualizações do aplicativo são independentes do modpack e usam as
+[releases do GitHub](https://github.com/BigBangcraft-server/BigBangCraftLauncher/releases).
+Para publicar uma atualização, suba a versão em `package.json` e envie uma tag
+correspondente:
+
+```sh
+git tag v2.2.2
+git push origin v2.2.2
+```
+
+O workflow `Build launcher` gera os instaladores, `latest.yml` e
+`latest-linux.yml` e publica tudo na release. O Windows (NSIS) e o Linux
+(AppImage) se atualizam automaticamente; o pacote `.deb` continua exigindo
+instalação manual.

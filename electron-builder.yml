@@ -1,6 +1,6 @@
 appId: 'br.com.bigbangcraft.launcher'
 productName: 'BigBangCraft Launcher'
-artifactName: '${productName}-setup-${version}.${ext}'
+artifactName: 'BigBangCraft-Launcher-setup-${version}.${ext}'
 
 copyright: 'Copyright © 2018-2026 Daniel Scalzi'
 
@@ -14,7 +14,11 @@ extraResources:
   - 'libraries'
   - 'LICENSE.txt'
 
-publish: null
+publish:
+  provider: github
+  owner: BigBangcraft-server
+  repo: BigBangCraftLauncher
+  releaseType: release
 
 # Windows Configuration
 win: 
@@ -36,7 +40,7 @@ mac:
       arch:
         - 'x64'
         - 'arm64'
-  artifactName: '${productName}-setup-${version}-${arch}.${ext}'
+  artifactName: 'BigBangCraft-Launcher-setup-${version}-${arch}.${ext}'
   category: 'public.app-category.games'
 
 # Linux Configuration

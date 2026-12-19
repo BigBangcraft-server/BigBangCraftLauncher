@@ -1442,7 +1442,7 @@ function populateReleaseNotes(){
         return
     }
     $.ajax({
-        url: 'https://github.com/dscalzi/HeliosLauncher/releases.atom',
+        url: 'https://github.com/BigBangcraft-server/BigBangCraftLauncher/releases.atom',
         success: (data) => {
             const version = 'v' + remote.app.getVersion()
             const entries = $(data).find('entry')

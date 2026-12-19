@@ -34,7 +34,7 @@ def library_module(entry, kind):
 
 
 def verify_export(path):
-    match = re.fullmatch(r"BigMonCraft-(\d+\.\d+\.\d+)-Technic\.zip", path.name)
+    match = re.fullmatch(r"BigMonCraft-(\d+\.\d+\.\d+(?:-[\w.-]+)?)-Technic\.zip", path.name)
     if match is None:
         raise ValueError("Expected a versioned BigMonCraft Technic export")
     with path.open("rb") as stream:

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+official=false
+force=false
+if [[ "${1:-}" == --force-update ]]; then
+    official=true
+    force=true
+    shift
+elif [[ "${1:-}" == --official ]]; then
+    official=true
+    shift
+fi
+
+project=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+pack="$project/../cobblemon/distribuicao/1.0.7/BigMonCraft-1.0.7-Technic.zip"
+app='/opt/BigBangCraft Launcher/bigbangcraft-launcher'
+state="${XDG_DATA_HOME:-$HOME/.local/share}/bigbangcraft-launcher-dev"
+profile="${XDG_CONFIG_HOME:-$HOME/.config}/bigbangcraft-launcher-dev"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/bigbangcraft-launcher-dev"
+
+if [[ ! -x "$app" ]]; then
+    app="$project/dist/BigBangCraft Launcher-setup-2.2.1.AppImage"
+    export APPIMAGE_EXTRACT_AND_RUN=1
+fi
+if [[ ! -x "$app" ]] || { [[ "$official" == false ]] && [[ ! -r "$pack" ]]; }; then
+    printf 'Instalador ou pacote do BigMonCraft indisponível. Confira launcher/dist e cobblemon/distribuicao/1.0.7.\n' >&2
+    exit 1
+fi
+
+mkdir -p -- "$state" "$profile" "$cache"
+exec 9>"$state/session.lock"
+if ! flock -n 9; then
+    printf 'Já existe um launcher de desenvolvimento em execução.\n' >&2
+    exit 1
+fi
+
+run=$(mktemp -d "${TMPDIR:-/tmp}/bigbangcraft-launcher-dev.XXXXXXXX")
+server_pid=
+cleanup() {
+    if [[ -n "$server_pid" ]]; then
+        kill "$server_pid" 2>/dev/null || true
+        wait "$server_pid" 2>/dev/null || true
+    fi
+    rm -rf --one-file-system -- "$run"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+export APPDATA="$state" XDG_CACHE_HOME="$cache" TMPDIR="$run"
+if [[ "$official" == true ]]; then
+    unset BIGBANGCRAFT_DEV_PORT
+    if [[ "$force" == true ]]; then
+        node "$project/tools/force-website-pack.js" "$profile" "$state/.bigbangcraft-launcher"
+    fi
+    ELECTRON_IS_DEV=0 "$app" --user-data-dir="$profile" "$@" 9>&-
+    exit
+fi
+
+python3 "$project/tools/serve-development-pack.py" "$pack" >"$run/distribution.log" 2>&1 9>&- &
+server_pid=$!
+port=
+for ((attempt = 0; attempt < 450; attempt++)); do
+    port=$(sed -nE 's@^http://127\.0\.0\.1:([0-9]+)/distribution\.json.*@\1@p' "$run/distribution.log" | head -n 1)
+    [[ -n "$port" ]] && break
+    kill -0 "$server_pid" 2>/dev/null || break
+    sleep .1
+done
+if [[ -z "$port" ]]; then
+    cp -- "$run/distribution.log" "$state/distribution-error.log"
+    printf 'Não foi possível preparar o pacote local. Consulte %s/distribution-error.log.\n' "$state" >&2
+    exit 1
+fi
+
+export ELECTRON_IS_DEV=1 BIGBANGCRAFT_DEV_PORT="$port"
+"$app" --user-data-dir="$profile" "$@" 9>&-

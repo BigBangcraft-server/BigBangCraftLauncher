@@ -1,0 +1,142 @@
+body {
+    background-color: #0d1c1b;
+    background-position: center;
+}
+
+#main {
+    background: linear-gradient(90deg, #071714ec 0%, #07171496 43%, #07171445 100%),
+        linear-gradient(0deg, #071714 0%, transparent 32%);
+}
+
+#image_seal, #loadCenterImage {
+    object-fit: contain;
+}
+
+#landingContainer > #upper > .bbc-season {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    align-items: flex-start;
+    color: #f3f8ed;
+    text-shadow: 0 2px 18px #071714;
+}
+
+.bbc-season-name, .bbc-season h1, #bbc-pack-version {
+    margin: 0;
+}
+
+.bbc-season-name {
+    color: #f6cf85;
+    font-size: clamp(15px, 2vw, 23px);
+    font-weight: 700;
+}
+
+.bbc-season h1 {
+    font-size: clamp(29px, 4.9vw, 54px);
+    line-height: 1.06;
+}
+
+#bbc-pack-version {
+    color: #d2e5dc;
+    margin-top: 12px;
+    font-size: 13px;
+}
+
+#launch_button {
+    background-color: #f6cf85;
+    color: #17231e;
+    border-radius: 9px;
+    padding: 8px 22px;
+    text-shadow: none;
+    box-shadow: none;
+}
+
+#launch_button:hover:not(:disabled) {
+    background-color: #ffe5af;
+    color: #17231e;
+    text-shadow: none;
+}
+
+button:focus-visible, a:focus-visible {
+    outline: 2px solid #f6cf85;
+    outline-offset: 4px;
+}
+
+#linkURL, #xURL, #instagramURL, #youtubeURL, #discordURL {
+    display: none;
+}
+
+.bbc-support {
+    color: #f3f8ed;
+    font-size: 13px;
+}
+
+.bbc-nickname-view {
+    height: 100%;
+    align-content: center;
+    padding-inline: 24px;
+}
+
+.bbc-nickname-card {
+    box-sizing: border-box;
+    max-width: 430px;
+    margin-inline: auto;
+    padding: 26px;
+    background: #0d1c1b;
+    color: #f3f8ed;
+    border: 1px solid #46635b;
+    border-radius: 14px;
+}
+
+.bbc-nickname-card h2 {
+    margin-top: 0;
+}
+
+.bbc-nickname-card p {
+    color: #d2e5dc;
+    line-height: 1.45;
+}
+
+.bbc-nickname-card label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 700;
+}
+
+#loginNickname {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px;
+    color: #f3f8ed;
+    background: #172d29;
+    border: 1px solid #769188;
+    border-radius: 6px;
+}
+
+#loginNickname:focus-visible {
+    outline: 2px solid #f6cf85;
+    outline-offset: 3px;
+}
+
+.bbc-nickname-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.bbc-nickname-actions button,
+#editBigBangCraftNickname {
+    padding: 7px 11px;
+    color: #f3f8ed;
+    background: #243a32;
+    border: 1px solid #769188;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#loginNicknameSubmit {
+    color: #17231e;
+    background: #f6cf85;
+    border-color: #f6cf85;
+}

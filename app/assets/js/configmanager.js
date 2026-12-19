@@ -1,13 +1,14 @@
-const fs   = require('fs-extra')
+const crypto = require('crypto')
+const fs     = require('fs-extra')
 const { LoggerUtil } = require('helios-core')
-const os   = require('os')
-const path = require('path')
+const os     = require('os')
+const path   = require('path')
 
 const logger = LoggerUtil.getLogger('ConfigManager')
 
 const sysRoot = process.env.APPDATA || (process.platform == 'darwin' ? process.env.HOME + '/Library/Application Support' : process.env.HOME)
 
-const dataPath = path.join(sysRoot, '.helioslauncher')
+const dataPath = path.join(sysRoot, '.bigbangcraft-launcher')
 
 const launcherDir = require('@electron/remote').app.getPath('userData')
 
@@ -18,6 +19,43 @@ const launcherDir = require('@electron/remote').app.getPath('userData')
  */
 exports.getLauncherDirectory = function(){
     return launcherDir
+}
+
+exports.getBigBangCraftNickname = function(){
+    return config.settings.launcher.bigBangCraftNickname || null
+}
+
+exports.setBigBangCraftNickname = function(nickname){
+    config.settings.launcher.bigBangCraftNickname = nickname
+    exports.save()
+}
+
+function offlineUuid(nickname){
+    const bytes = crypto.createHash('md5').update(`OfflinePlayer:${nickname}`).digest()
+    bytes[6] = (bytes[6] & 0x0f) | 0x30
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    const hex = bytes.toString('hex')
+    return [
+        hex.slice(0, 8),
+        hex.slice(8, 12),
+        hex.slice(12, 16),
+        hex.slice(16, 20),
+        hex.slice(20)
+    ].join('-')
+}
+
+exports.getOfflineAccount = function(){
+    const nickname = exports.getBigBangCraftNickname()
+    if(nickname == null){
+        return null
+    }
+    return {
+        type: 'offline',
+        accessToken: '0',
+        username: nickname,
+        uuid: offlineUuid(nickname),
+        displayName: nickname
+    }
 }
 
 /**
@@ -86,7 +124,8 @@ const DEFAULT_CONFIG = {
         },
         launcher: {
             allowPrerelease: false,
-            dataDirectory: dataPath
+            dataDirectory: dataPath,
+            bigBangCraftNickname: null
         }
     },
     newsCache: {

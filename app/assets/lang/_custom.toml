@@ -1,20 +1,60 @@
-# Custom Language File for Launcher Customizer
-
 [ejs.app]
-title = "Helios Launcher"
+title = "BigBangCraft Launcher"
 
 [ejs.landing]
-mediaGitHubURL = "https://github.com/dscalzi/HeliosLauncher"
+usernamePlaceholder = "Jogador"
+usernameEditButton = "Editar"
+settingsTooltip = "Configurações"
+serverStatus = "Servidor"
+serverStatusPlaceholder = "Consultando…"
+newsButton = "ATUALIZAÇÕES"
+newsErrorLoadSpan = "Consultando notas de atualização…"
+newsErrorFailedSpan = "Não foi possível carregar as notas"
+newsErrorRetryButton = "Tentar novamente"
+newsErrorNoneSpan = "Nenhuma nota de atualização disponível."
+newsNavigationStatus = "{currentPage} de {totalPages}"
+launchButton = "Jogar"
+launchButtonPlaceholder = "Consultando o pack…"
+launchDetails = "Preparando o BigMonCraft…"
+mediaGitHubURL = "https://bigbangcraft.com.br/jogar"
 mediaXURL = "#"
 mediaInstagramURL = "#"
 mediaYouTubeURL = "#"
-mediaDiscordURL = "https://discord.gg/zNWUXdt"
+mediaDiscordURL = "#"
+
+[ejs.loginOptions]
+loginOptionsTitle = "Entrar no BigBangCraft"
+loginWithOffline = "Conta offline"
+cancelButton = "Cancelar"
 
 [ejs.settings]
-sourceGithubLink = "https://github.com/dscalZi/HeliosLauncher"
-supportLink = "https://github.com/dscalZi/HeliosLauncher/issues"
+tabAccountHeaderText = "Conta offline"
+tabAccountHeaderDesc = "Seu nick identifica você no BigMonCraft."
+offlineAccount = "Conta offline"
+nickname = "Nick"
+editNickname = "Alterar nick"
+sourceGithub = "Projeto Helios original"
+support = "Suporte"
+sourceGithubLink = "https://github.com/dscalzi/HeliosLauncher"
+supportLink = "https://bigbangcraft.com.br/jogar"
 
 [ejs.welcome]
-welcomeHeader = "WELCOME TO WESTEROSCRAFT"
-welcomeDescription = "Our mission is to recreate the universe imagined by author George RR Martin in his fantasy series, A Song of Ice and Fire.  Through the collaborative effort of thousands of community members, we have sought to create Westeros as accurately and precisely as possible within Minecraft.  The world we are creating is yours to explore.  Journey from Dorne to Castle Black, and if you aren’t afraid, beyond the Wall itself, but best not delay.  As the words of House Stark ominously warn: Winter is Coming."
-welcomeDescCTA = "You are just a few clicks away from Westeros."
+continueButton = "Continuar"
+welcomeHeader = "BigMonCraft — Além das Ruínas"
+welcomeDescription = "Prepare sua instalação do BigMonCraft e entre na rede BigBangCraft."
+welcomeDescCTA = "O launcher prepara o Minecraft, o Fabric e os arquivos do servidor."
+
+[js.uibinder.startup]
+fatalErrorTitle = "Distribuição do BigMonCraft indisponível"
+fatalErrorMessage = "O launcher não conseguiu consultar a versão do BigMonCraft. Verifique a conexão e abra o launcher novamente."
+closeButton = "Fechar"
+
+[js.landing.dlAsync]
+loadingServerInfo = "Consultando a versão do BigMonCraft…"
+pleaseWait = "Preparando a instalação…"
+validatingFileIntegrity = "Verificando os arquivos instalados…"
+downloadingFiles = "Baixando arquivos…"
+preparingToLaunch = "Preparando o jogo…"
+launchingGame = "Abrindo o BigMonCraft…"
+errorDuringFileDownloadTitle = "Não foi possível concluir o download"
+errorDuringFileVerificationTitle = "Não foi possível verificar os arquivos"

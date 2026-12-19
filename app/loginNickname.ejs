@@ -1,0 +1,16 @@
+<div id="loginNicknameContainer" class="bbc-nickname-view" style="display: none;">
+    <form id="loginNicknameForm" class="bbc-nickname-card">
+        <h2>Nick da BigBangCraft</h2>
+        <p>Use o mesmo nick da rede. Você digita a senha dentro do jogo, no lobby.</p>
+        <label for="loginNickname">Nick</label>
+        <input id="loginNickname" type="text" required minlength="3" maxlength="16"
+            pattern="[A-Za-z0-9_]{3,16}" autocomplete="username" spellcheck="false"
+            aria-describedby="loginNicknameHelp">
+        <p id="loginNicknameHelp">Use de 3 a 16 letras, números ou sublinhados.</p>
+        <div class="bbc-nickname-actions">
+            <button id="loginNicknameBack" type="button">Voltar</button>
+            <button id="loginNicknameSubmit" type="submit">Continuar</button>
+        </div>
+    </form>
+    <script src="./assets/js/scripts/loginNickname.js"></script>
+</div>

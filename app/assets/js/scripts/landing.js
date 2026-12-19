@@ -2,13 +2,11 @@
  * Script for landing.ejs
  */
 // Requirements
-const { URL }                 = require('url')
+const { installedManifest, updateInstance } = require('./assets/js/instanceupdate')
 const {
-    MojangRestAPI,
     getServerStatus
 }                             = require('helios-core/mojang')
 const {
-    RestResponseStatus,
     isDisplayableError,
     validateLocalFile
 }                             = require('helios-core/common')
@@ -41,6 +39,9 @@ const server_selection_button = document.getElementById('server_selection_button
 const user_text               = document.getElementById('user_text')
 
 const loggerLanding = LoggerUtil.getLogger('Landing')
+let launchBusy = false
+let preparedVersion
+let preparationStarted = false
 
 /* Launch Progress Wrapper Functions */
 
@@ -65,7 +66,7 @@ function toggleLaunchArea(loading){
  * @param {string} details The new text for the loading details.
  */
 function setLaunchDetails(details){
-    launch_details_text.innerHTML = details
+    launch_details_text.textContent = details
 }
 
 /**
@@ -98,34 +99,41 @@ function setLaunchEnabled(val){
     document.getElementById('launch_button').disabled = !val
 }
 
-// Bind launch button
-document.getElementById('launch_button').addEventListener('click', async e => {
-    loggerLanding.info('Launching game..')
+function showPackVersion(server, installedVersion){
+    document.getElementById('bbc-pack-version').textContent = installedVersion
+        ? `Versão instalada: ${installedVersion}`
+        : server ? `Versão disponível: ${server.rawServer.version}` : ''
+}
+
+async function prepareOnLanding(){
+    if (preparationStarted) return
+    preparationStarted = true
+    const server = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
+    if (server) await startLaunch(false)
+}
+
+async function startLaunch(openGame){
+    if (launchBusy || proc) return
+    launchBusy = true
     try {
         const server = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
-        const jExe = ConfigManager.getJavaExecutable(ConfigManager.getSelectedServer())
-        if(jExe == null){
-            await asyncSystemScan(server.effectiveJavaOptions)
+        const java = ConfigManager.getJavaExecutable(server.rawServer.id)
+        const validatedJava = java && await validateSelectedJvm(ensureJavaDirIsRoot(java), server.effectiveJavaOptions.supported)
+        if (validatedJava) {
+            await dlAsync(openGame)
         } else {
-
-            setLaunchDetails(Lang.queryJS('landing.launch.pleaseWait'))
-            toggleLaunchArea(true)
-            setLaunchPercentage(0, 100)
-
-            const details = await validateSelectedJvm(ensureJavaDirIsRoot(jExe), server.effectiveJavaOptions.supported)
-            if(details != null){
-                loggerLanding.info('Jvm Details', details)
-                await dlAsync()
-
-            } else {
-                await asyncSystemScan(server.effectiveJavaOptions)
-            }
+            await asyncSystemScan(server.effectiveJavaOptions, openGame)
         }
     } catch(err) {
-        loggerLanding.error('Unhandled error in during launch process.', err)
+        loggerLanding.error('Unable to prepare the BigMonCraft instance.', err)
         showLaunchFailure(Lang.queryJS('landing.launch.failureTitle'), Lang.queryJS('landing.launch.failureText'))
+    } finally {
+        launchBusy = false
     }
-})
+}
+
+document.getElementById('launch_button').addEventListener('click', () => startLaunch(true))
+document.getElementById('editBigBangCraftNickname').onclick = () => openBigBangCraftNickname(VIEWS.landing)
 
 // Bind settings button
 document.getElementById('settingsMediaButton').onclick = async e => {
@@ -148,13 +156,14 @@ function updateSelectedAccount(authUser){
         if(authUser.displayName != null){
             username = authUser.displayName
         }
-        if(authUser.uuid != null){
-            document.getElementById('avatarContainer').style.backgroundImage = `url('https://mc-heads.net/body/${authUser.uuid}/right')`
+        const avatarId = ConfigManager.getBigBangCraftNickname() || authUser.uuid
+        if(avatarId != null){
+            document.getElementById('avatarContainer').style.backgroundImage = `url('https://mc-heads.net/body/${avatarId}/right')`
         }
     }
-    user_text.innerHTML = username
+    user_text.textContent = ConfigManager.getBigBangCraftNickname() || username
 }
-updateSelectedAccount(ConfigManager.getSelectedAccount())
+updateSelectedAccount(ConfigManager.getOfflineAccount())
 
 // Bind selected server
 function updateSelectedServer(serv){
@@ -163,7 +172,18 @@ function updateSelectedServer(serv){
     }
     ConfigManager.setSelectedServer(serv != null ? serv.rawServer.id : null)
     ConfigManager.save()
-    server_selection_button.innerHTML = '&#8226; ' + (serv != null ? serv.rawServer.name : Lang.queryJS('landing.noSelection'))
+    server_selection_button.textContent = serv ? '• ' + serv.rawServer.name : Lang.queryJS('landing.noSelection')
+    const selectedInstance = ConfigManager.getSelectedServer()
+    if (serv) {
+        const directory = require('node:path').join(ConfigManager.getInstanceDirectory(), selectedInstance)
+        installedManifest(directory)
+            .then(installed => {
+                if (ConfigManager.getSelectedServer() === selectedInstance) showPackVersion(serv, installed?.version)
+            })
+            .catch(error => loggerLanding.warn('Unable to read installed pack version.', error))
+    } else {
+        showPackVersion(null)
+    }
     if(getCurrentView() === VIEWS.settings){
         animateSettingsTabRefresh()
     }
@@ -174,65 +194,6 @@ server_selection_button.innerHTML = '&#8226; ' + Lang.queryJS('landing.selectedS
 server_selection_button.onclick = async e => {
     e.target.blur()
     await toggleServerSelection(true)
-}
-
-// Update Mojang Status Color
-const refreshMojangStatuses = async function(){
-    loggerLanding.info('Refreshing Mojang Statuses..')
-
-    let status = 'grey'
-    let tooltipEssentialHTML = ''
-    let tooltipNonEssentialHTML = ''
-
-    const response = await MojangRestAPI.status()
-    let statuses
-    if(response.responseStatus === RestResponseStatus.SUCCESS) {
-        statuses = response.data
-    } else {
-        loggerLanding.warn('Unable to refresh Mojang service status.')
-        statuses = MojangRestAPI.getDefaultStatuses()
-    }
-    
-    greenCount = 0
-    greyCount = 0
-
-    for(let i=0; i<statuses.length; i++){
-        const service = statuses[i]
-
-        const tooltipHTML = `<div class="mojangStatusContainer">
-            <span class="mojangStatusIcon" style="color: ${MojangRestAPI.statusToHex(service.status)};">&#8226;</span>
-            <span class="mojangStatusName">${service.name}</span>
-        </div>`
-        if(service.essential){
-            tooltipEssentialHTML += tooltipHTML
-        } else {
-            tooltipNonEssentialHTML += tooltipHTML
-        }
-
-        if(service.status === 'yellow' && status !== 'red'){
-            status = 'yellow'
-        } else if(service.status === 'red'){
-            status = 'red'
-        } else {
-            if(service.status === 'grey'){
-                ++greyCount
-            }
-            ++greenCount
-        }
-
-    }
-
-    if(greenCount === statuses.length){
-        if(greyCount === statuses.length){
-            status = 'grey'
-        } else {
-            status = 'green'
-        }
-    }
-    
-    document.getElementById('mojangStatusEssentialContainer').innerHTML = tooltipEssentialHTML
-    document.getElementById('mojangStatusNonEssentialContainer').innerHTML = tooltipNonEssentialHTML
-    document.getElementById('mojang_status_icon').style.color = MojangRestAPI.statusToHex(status)
 }
 
 const refreshServerStatus = async (fade = false) => {
@@ -266,11 +227,8 @@ const refreshServerStatus = async (fade = false) => {
     
 }
 
-refreshMojangStatuses()
 // Server Status is refreshed in uibinder.js on distributionIndexDone.
 
-// Refresh statuses every hour. The status page itself refreshes every day so...
-let mojangStatusListener = setInterval(() => refreshMojangStatuses(true), 60*60*1000)
 // Set refresh rate to once every 5 minutes.
 let serverStatusListener = setInterval(() => refreshServerStatus(true), 300000)
 
@@ -280,14 +238,19 @@ let serverStatusListener = setInterval(() => refreshServerStatus(true), 300000)
  * @param {string} title The overlay title.
  * @param {string} desc The overlay description.
  */
-function showLaunchFailure(title, desc){
+function showLaunchFailure(title, desc, retry){
     setOverlayContent(
         title,
         desc,
-        Lang.queryJS('landing.launch.okay')
+        retry ? 'Tentar novamente' : Lang.queryJS('landing.launch.okay'),
+        'Fechar'
     )
-    setOverlayHandler(null)
-    toggleOverlay(true)
+    setOverlayHandler(retry ? () => {
+        toggleOverlay(false)
+        retry()
+    } : null)
+    setDismissHandler(null)
+    toggleOverlay(true, Boolean(retry))
     toggleLaunchArea(false)
 }
 
@@ -318,12 +281,12 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
             Lang.queryJS('landing.systemScan.installJava'),
             Lang.queryJS('landing.systemScan.installJavaManually')
         )
-        setOverlayHandler(() => {
+        setOverlayHandler(async () => {
             setLaunchDetails(Lang.queryJS('landing.systemScan.javaDownloadPrepare'))
             toggleOverlay(false)
             
             try {
-                downloadJava(effectiveJavaOptions, launchAfter)
+                await downloadJava(effectiveJavaOptions, launchAfter)
             } catch(err) {
                 loggerLanding.error('Unhandled error in Java Download', err)
                 showLaunchFailure(Lang.queryJS('landing.systemScan.javaDownloadFailureTitle'), Lang.queryJS('landing.systemScan.javaDownloadFailureText'))
@@ -364,9 +327,7 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
 
         // TODO Callback hell, refactor
         // TODO Move this out, separate concerns.
-        if(launchAfter){
-            await dlAsync()
-        }
+        await dlAsync(launchAfter)
     }
 
 }
@@ -391,13 +352,8 @@ async function downloadJava(effectiveJavaOptions, launchAfter = true) {
     })
     setDownloadPercentage(100)
 
-    if(received != asset.size) {
-        loggerLanding.warn(`Java Download: Expected ${asset.size} bytes but received ${received}`)
-        if(!await validateLocalFile(asset.path, asset.algo, asset.hash)) {
-            log.error(`Hashes do not match, ${asset.id} may be corrupted.`)
-            // Don't know how this could happen, but report it.
-            throw new Error(Lang.queryJS('landing.downloadJava.javaDownloadCorruptedError'))
-        }
+    if(received !== asset.size || !await validateLocalFile(asset.path, asset.algo, asset.hash)) {
+        throw new Error(Lang.queryJS('landing.downloadJava.javaDownloadCorruptedError'))
     }
 
     // Extract
@@ -417,7 +373,7 @@ async function downloadJava(effectiveJavaOptions, launchAfter = true) {
         setLaunchDetails(eLStr + dotStr)
     }, 750)
 
-    const newJavaExec = await extractJdk(asset.path)
+    const newJavaExec = await extractJdk(asset.path).finally(() => clearInterval(extractListener))
 
     // Extraction complete, remove the loading from the OS progress bar.
     remote.getCurrentWindow().setProgressBar(-1)
@@ -426,12 +382,11 @@ async function downloadJava(effectiveJavaOptions, launchAfter = true) {
     ConfigManager.setJavaExecutable(ConfigManager.getSelectedServer(), newJavaExec)
     ConfigManager.save()
 
-    clearInterval(extractListener)
     setLaunchDetails(Lang.queryJS('landing.downloadJava.javaInstalled'))
 
     // TODO Callback hell
     // Refactor the launch functions
-    asyncSystemScan(effectiveJavaOptions, launchAfter)
+    await asyncSystemScan(effectiveJavaOptions, launchAfter)
 
 }
 
@@ -467,75 +422,59 @@ async function dlAsync(login = true) {
 
     const serv = distro.getServerById(ConfigManager.getSelectedServer())
 
-    if(login) {
-        if(ConfigManager.getSelectedAccount() == null){
-            loggerLanding.error('You must be logged into an account.')
-            return
-        }
+    if(login && ConfigManager.getBigBangCraftNickname() == null){
+        loggerLanding.error('You must choose a BigBangCraft nickname.')
+        return
     }
 
     setLaunchDetails(Lang.queryJS('landing.dlAsync.pleaseWait'))
     toggleLaunchArea(true)
     setLaunchPercentage(0, 100)
 
-    const fullRepairModule = new FullRepair(
-        ConfigManager.getCommonDirectory(),
-        ConfigManager.getInstanceDirectory(),
-        ConfigManager.getLauncherDirectory(),
-        ConfigManager.getSelectedServer(),
-        DistroAPI.isDevMode()
-    )
-
-    fullRepairModule.spawnReceiver()
-
-    fullRepairModule.childProcess.on('error', (err) => {
-        loggerLaunchSuite.error('Error during launch', err)
-        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), err.message || Lang.queryJS('landing.dlAsync.errorDuringLaunchText'))
-    })
-    fullRepairModule.childProcess.on('close', (code, _signal) => {
-        if(code !== 0){
-            loggerLaunchSuite.error(`Full Repair Module exited with code ${code}, assuming error.`)
-            showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringLaunchTitle'), Lang.queryJS('landing.dlAsync.seeConsoleForDetails'))
-        }
-    })
-
-    loggerLaunchSuite.info('Validating files.')
-    setLaunchDetails(Lang.queryJS('landing.dlAsync.validatingFileIntegrity'))
-    let invalidFileCount = 0
     try {
-        invalidFileCount = await fullRepairModule.verifyFiles(percent => {
-            setLaunchPercentage(percent)
-        })
-        setLaunchPercentage(100)
-    } catch (err) {
-        loggerLaunchSuite.error('Error during file validation.')
-        showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringFileVerificationTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'))
+        if (preparedVersion !== serv.rawServer.version) {
+            await updateInstance(ConfigManager.getInstanceDirectory(), serv.rawServer, async staging => {
+                const repair = new FullRepair(
+                    ConfigManager.getCommonDirectory(),
+                    staging,
+                    ConfigManager.getLauncherDirectory(),
+                    serv.rawServer.id,
+                    DistroAPI.isDevMode()
+                )
+                repair.spawnReceiver()
+                const receiver = repair.childProcess
+                const stopped = new Promise((_, reject) => {
+                    receiver.once('error', reject)
+                    receiver.once('exit', code => reject(new Error(`Instalador encerrado: ${code}`)))
+                })
+                try {
+                    setLaunchDetails(Lang.queryJS('landing.dlAsync.validatingFileIntegrity'))
+                    const invalid = await Promise.race([repair.verifyFiles(setLaunchPercentage), stopped])
+                    if (invalid > 0) {
+                        setLaunchDetails(Lang.queryJS('landing.dlAsync.downloadingFiles'))
+                        setLaunchPercentage(0)
+                        await Promise.race([repair.download(setDownloadPercentage), stopped])
+                    }
+                } finally {
+                    if (receiver.connected) repair.destroyReceiver()
+                }
+            })
+            preparedVersion = serv.rawServer.version
+        }
+        showPackVersion(serv, preparedVersion)
+    } catch (error) {
+        loggerLaunchSuite.error('Unable to activate the downloaded instance.', error)
+        showLaunchFailure('Não foi possível preparar o BigMonCraft',
+            'Verifique sua conexão e o espaço disponível, depois tente novamente.', () => startLaunch(login))
+        return
+    } finally {
+        remote.getCurrentWindow().setProgressBar(-1)
+    }
+
+    if (!login) {
+        toggleLaunchArea(false)
         return
     }
-    
-
-    if(invalidFileCount > 0) {
-        loggerLaunchSuite.info('Downloading files.')
-        setLaunchDetails(Lang.queryJS('landing.dlAsync.downloadingFiles'))
-        setLaunchPercentage(0)
-        try {
-            await fullRepairModule.download(percent => {
-                setDownloadPercentage(percent)
-            })
-            setDownloadPercentage(100)
-        } catch(err) {
-            loggerLaunchSuite.error('Error during file download.')
-            showLaunchFailure(Lang.queryJS('landing.dlAsync.errorDuringFileDownloadTitle'), err.displayable || Lang.queryJS('landing.dlAsync.seeConsoleForDetails'))
-            return
-        }
-    } else {
-        loggerLaunchSuite.info('No invalid files, skipping download.')
-    }
-
-    // Remove download bar.
-    remote.getCurrentWindow().setProgressBar(-1)
-
-    fullRepairModule.destroyReceiver()
 
     setLaunchDetails(Lang.queryJS('landing.dlAsync.preparingToLaunch'))
 
@@ -552,13 +491,17 @@ async function dlAsync(login = true) {
     const versionData = await mojangIndexProcessor.getVersionJson()
 
     if(login) {
-        const authUser = ConfigManager.getSelectedAccount()
-        loggerLaunchSuite.info(`Sending selected account (${authUser.displayName}) to ProcessBuilder.`)
-        let pb = new ProcessBuilder(serv, versionData, modLoaderData, authUser, remote.app.getVersion())
+        const nickname = ConfigManager.getBigBangCraftNickname()
+        const authUser = ConfigManager.getOfflineAccount()
+        if (nickname == null || authUser == null) {
+            showLaunchFailure('Nick não configurado', 'Escolha seu nick da BigBangCraft para entrar no servidor.')
+            return
+        }
+        let pb = new ProcessBuilder(serv, versionData, modLoaderData, authUser, remote.app.getVersion(), nickname)
         setLaunchDetails(Lang.queryJS('landing.dlAsync.launchingGame'))
 
         // const SERVER_JOINED_REGEX = /\[.+\]: \[CHAT\] [a-zA-Z0-9_]{1,16} joined the game/
-        const SERVER_JOINED_REGEX = new RegExp(`\\[.+\\]: \\[CHAT\\] ${authUser.displayName} joined the game`)
+        const SERVER_JOINED_REGEX = new RegExp(`\\[.+\\]: \\[CHAT\\] ${pb.playerName} joined the game`)
 
         const onLoadComplete = () => {
             toggleLaunchArea(false)
@@ -613,6 +556,8 @@ async function dlAsync(login = true) {
             proc.stderr.on('data', gameErrorListener)
 
             setLaunchDetails(Lang.queryJS('landing.dlAsync.doneEnjoyServer'))
+
+            proc.once('close', () => { proc = null })
 
             // Init Discord Hook
             if(distro.rawDistribution.discord != null && serv.rawServer.discord != null){
@@ -819,7 +764,13 @@ async function initNews(){
 
     setNewsLoading(true)
 
-    const news = await loadNews()
+    let news
+    try {
+        news = await loadNews()
+    } catch(error) {
+        loggerLanding.warn('Unable to load modpack update notes.', error)
+        news = null
+    }
 
     newsArr = news?.articles || null
 
@@ -850,7 +801,7 @@ async function initNews(){
         const lN = newsArr[0]
         const cached = ConfigManager.getNewsCache()
         let newHash = await digestMessage(lN.content)
-        let newDate = new Date(lN.date)
+        let newDate = new Date(lN.timestamp || 0)
         let isNew = false
 
         if(cached.date != null && cached.content != null){
@@ -935,12 +886,21 @@ document.addEventListener('keydown', (e) => {
  * @param {number} index The article index.
  */
 function displayArticle(articleObject, index){
-    newsArticleTitle.innerHTML = articleObject.title
-    newsArticleTitle.href = articleObject.link
-    newsArticleAuthor.innerHTML = 'by ' + articleObject.author
-    newsArticleDate.innerHTML = articleObject.date
-    newsArticleComments.innerHTML = articleObject.comments
-    newsArticleComments.href = articleObject.commentsLink
+    newsArticleTitle.textContent = articleObject.title || ''
+    if(articleObject.link){
+        newsArticleTitle.href = articleObject.link
+    } else {
+        newsArticleTitle.removeAttribute('href')
+    }
+    newsArticleAuthor.textContent = articleObject.author ? `por ${articleObject.author}` : ''
+    newsArticleAuthor.parentElement.style.display = articleObject.author ? '' : 'none'
+    newsArticleDate.textContent = articleObject.date || ''
+    newsArticleDate.parentElement.style.display = articleObject.date ? '' : 'none'
+    newsArticleComments.textContent = articleObject.comments || ''
+    newsArticleComments.style.display = articleObject.comments ? '' : 'none'
+    if(articleObject.commentsLink){
+        newsArticleComments.href = articleObject.commentsLink
+    }
     newsArticleContentScrollable.innerHTML = '<div id="newsArticleContentWrapper"><div class="newsArticleSpacerTop"></div>' + articleObject.content + '<div class="newsArticleSpacerBot"></div></div>'
     Array.from(newsArticleContentScrollable.getElementsByClassName('bbCodeSpoilerButton')).forEach(v => {
         v.onclick = () => {
@@ -952,75 +912,131 @@ function displayArticle(articleObject, index){
     newsContent.setAttribute('article', index-1)
 }
 
+function escapeNotesHtml(text){
+    return String(text)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replace(/'/g, '&#39;')
+}
+
+function renderNotesMarkdown(markdown){
+    const inline = text => escapeNotesHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    const lines = String(markdown).replace(/\r\n?/g, '\n').split('\n')
+    const html = []
+    let inList = false
+
+    for(const line of lines){
+        const trimmed = line.trim()
+        if(!trimmed){
+            if(inList){
+                html.push('</ul>')
+                inList = false
+            }
+            continue
+        }
+        const heading = trimmed.match(/^(#{1,6})\s+(.*)$/)
+        if(heading){
+            if(inList){
+                html.push('</ul>')
+                inList = false
+            }
+            const level = Math.min(heading[1].length + 1, 6)
+            html.push(`<h${level}>${inline(heading[2])}</h${level}>`)
+        } else if(/^[-*]\s+/.test(trimmed)){
+            if(!inList){
+                html.push('<ul>')
+                inList = true
+            }
+            html.push(`<li>${inline(trimmed.replace(/^[-*]\s+/, ''))}</li>`)
+        } else {
+            if(inList){
+                html.push('</ul>')
+                inList = false
+            }
+            html.push(`<p>${inline(trimmed)}</p>`)
+        }
+    }
+    if(inList){
+        html.push('</ul>')
+    }
+    return html.join('')
+}
+
+function formatNotesDate(value){
+    if(!value) return ''
+    const date = new Date(value)
+    return Number.isNaN(date.getTime())
+        ? ''
+        : date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
+function buildNotesArticles(notes, serverName, version, releaseTime){
+    const defaultAuthor = serverName || 'BigBangCraft'
+    if(Array.isArray(notes)){
+        return notes
+            .map(note => {
+                if(note == null) return null
+                const content = typeof note === 'string' ? note : note.content
+                if(!content) return null
+                const noteVersion = typeof note === 'object' && note.version ? note.version : version
+                const noteDate = typeof note === 'object' && note.date ? note.date : releaseTime
+                const timestamp = Date.parse(noteDate || '')
+                return {
+                    title: typeof note === 'object' && note.title
+                        ? note.title
+                        : `Notas de atualização — ${serverName || 'BigMonCraft'}${noteVersion ? ` ${noteVersion}` : ''}`,
+                    link: typeof note === 'object' && note.link ? note.link : '',
+                    date: formatNotesDate(noteDate),
+                    timestamp: Number.isNaN(timestamp) ? 0 : timestamp,
+                    author: typeof note === 'object' && note.author ? note.author : defaultAuthor,
+                    content: renderNotesMarkdown(content),
+                    comments: '',
+                    commentsLink: ''
+                }
+            })
+            .filter(Boolean)
+    }
+    if(typeof notes === 'string' && notes.trim()){
+        const timestamp = Date.parse(releaseTime || '')
+        return [{
+            title: `Notas de atualização — ${serverName || 'BigMonCraft'}${version ? ` ${version}` : ''}`,
+            link: '',
+            date: formatNotesDate(releaseTime),
+            timestamp: Number.isNaN(timestamp) ? 0 : timestamp,
+            author: defaultAuthor,
+            content: renderNotesMarkdown(notes),
+            comments: '',
+            commentsLink: ''
+        }]
+    }
+    return []
+}
+
 /**
- * Load news information from the RSS feed specified in the
- * distribution index.
+ * Load modpack update notes from the distribution index.
  */
 async function loadNews(){
 
     const distroData = await DistroAPI.getDistribution()
-    if(!distroData.rawDistribution.rss) {
-        loggerLanding.debug('No RSS feed provided.')
-        return null
+    const raw = distroData.rawDistribution
+    const serverId = ConfigManager.getSelectedServer()
+    const rawServer = raw?.servers?.find(server => server.id === serverId)
+        || raw?.servers?.find(server => server.mainServer)
+        || raw?.servers?.[0]
+    const notes = rawServer?.notes ?? raw?.notes
+    const articles = buildNotesArticles(
+        notes,
+        rawServer?.name,
+        rawServer?.version,
+        rawServer?.releaseTime ?? raw?.releaseTime
+    )
+    if(articles.length === 0){
+        loggerLanding.debug('No modpack update notes provided.')
     }
-
-    const promise = new Promise((resolve, reject) => {
-        
-        const newsFeed = distroData.rawDistribution.rss
-        const newsHost = new URL(newsFeed).origin + '/'
-        $.ajax({
-            url: newsFeed,
-            success: (data) => {
-                const items = $(data).find('item')
-                const articles = []
-
-                for(let i=0; i<items.length; i++){
-                // JQuery Element
-                    const el = $(items[i])
-
-                    // Resolve date.
-                    const date = new Date(el.find('pubDate').text()).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: 'numeric'})
-
-                    // Resolve comments.
-                    let comments = el.find('slash\\:comments').text() || '0'
-                    comments = comments + ' Comment' + (comments === '1' ? '' : 's')
-
-                    // Fix relative links in content.
-                    let content = el.find('content\\:encoded').text()
-                    let regex = /src="(?!http:\/\/|https:\/\/)(.+?)"/g
-                    let matches
-                    while((matches = regex.exec(content))){
-                        content = content.replace(`"${matches[1]}"`, `"${newsHost + matches[1]}"`)
-                    }
-
-                    let link   = el.find('link').text()
-                    let title  = el.find('title').text()
-                    let author = el.find('dc\\:creator').text()
-
-                    // Generate article.
-                    articles.push(
-                        {
-                            link,
-                            title,
-                            date,
-                            author,
-                            content,
-                            comments,
-                            commentsLink: link + '#comments'
-                        }
-                    )
-                }
-                resolve({
-                    articles
-                })
-            },
-            timeout: 2500
-        }).catch(err => {
-            resolve({
-                articles: null
-            })
-        })
-    })
-
-    return await promise
+    return { articles }
 }

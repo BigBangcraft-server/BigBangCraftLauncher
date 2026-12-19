@@ -4,3 +4,8 @@
 /target/
 /logs/
 /dist/
+
+# Local tooling and caches
+/.commandcode/
+__pycache__/
+*.py[cod]

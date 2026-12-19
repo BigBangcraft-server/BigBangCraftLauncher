@@ -10,13 +10,11 @@ const AuthManager   = require('./assets/js/authmanager')
 const ConfigManager = require('./assets/js/configmanager')
 const { DistroAPI } = require('./assets/js/distromanager')
 
-let rscShouldLoad = false
-let fatalStartupError = false
-
 // Mapping of each view to their container IDs.
 const VIEWS = {
     landing: '#landingContainer',
     loginOptions: '#loginOptionsContainer',
+    nickname: '#loginNicknameContainer',
     login: '#loginContainer',
     settings: '#settingsContainer',
     welcome: '#welcomeContainer',
@@ -44,6 +42,7 @@ function switchView(current, next, currentFadeTime = 500, nextFadeTime = 500, on
         await onCurrentFade()
         $(`${next}`).fadeIn(nextFadeTime, async () => {
             await onNextFade()
+            if (next === VIEWS.landing) prepareOnLanding().catch(error => console.error(error))
         })
     })
 }
@@ -59,7 +58,7 @@ function getCurrentView(){
 
 async function showMainUI(data){
 
-    if(!isDev){
+    if(!isDev && require('./assets/js/distromanager').APP_UPDATES_ENABLED){
         loggerAutoUpdater.info('Initializing..')
         ipcRenderer.send('autoUpdateAction', 'initAutoUpdater', ConfigManager.getAllowPrerelease())
     }
@@ -69,16 +68,10 @@ async function showMainUI(data){
     refreshServerStatus()
     setTimeout(() => {
         document.getElementById('frameBar').style.backgroundColor = 'rgba(0, 0, 0, 0.5)'
-        document.body.style.backgroundImage = `url('assets/images/backgrounds/${document.body.getAttribute('bkid')}.jpg')`
+        document.body.style.backgroundImage = 'url(assets/images/bigmoncraft-porto.webp)'
         $('#main').show()
 
-        const isLoggedIn = Object.keys(ConfigManager.getAuthAccounts()).length > 0
-
-        // If this is enabled in a development environment we'll get ratelimited.
-        // The relaunch frequency is usually far too high.
-        if(!isDev && isLoggedIn){
-            validateSelectedAccount()
-        }
+        const isLoggedIn = ConfigManager.getBigBangCraftNickname() != null
 
         if(ConfigManager.isFirstLaunch()){
             currentView = VIEWS.welcome
@@ -86,7 +79,7 @@ async function showMainUI(data){
         } else {
             if(isLoggedIn){
                 currentView = VIEWS.landing
-                $(VIEWS.landing).fadeIn(1000)
+                $(VIEWS.landing).fadeIn(1000, () => prepareOnLanding().catch(error => console.error(error)))
             } else {
                 loginOptionsCancelEnabled(false)
                 loginOptionsViewOnLoginSuccess = VIEWS.landing
@@ -418,43 +411,21 @@ function setSelectedAccount(uuid){
     validateSelectedAccount()
 }
 
-// Synchronous Listener
-document.addEventListener('readystatechange', async () => {
-
-    if (document.readyState === 'interactive' || document.readyState === 'complete'){
-        if(rscShouldLoad){
-            rscShouldLoad = false
-            if(!fatalStartupError){
-                const data = await DistroAPI.getDistribution()
-                await showMainUI(data)
-            } else {
-                showFatalStartupError()
-            }
-        } 
-    }
-
-}, false)
-
-// Actions that must be performed after the distribution index is downloaded.
-ipcRenderer.on('distributionIndexDone', async (event, res) => {
-    if(res) {
-        const data = await DistroAPI.getDistribution()
-        syncModConfigurations(data)
-        ensureJavaSettings(data)
-        if(document.readyState === 'interactive' || document.readyState === 'complete'){
-            await showMainUI(data)
-        } else {
-            rscShouldLoad = true
+document.addEventListener('DOMContentLoaded', async () => {
+    try {
+        const distribution = await DistroAPI.getDistribution()
+        if (!distribution.getServerById(ConfigManager.getSelectedServer())) {
+            ConfigManager.setSelectedServer(distribution.getMainServer().rawServer.id)
+            ConfigManager.save()
         }
-    } else {
-        fatalStartupError = true
-        if(document.readyState === 'interactive' || document.readyState === 'complete'){
-            showFatalStartupError()
-        } else {
-            rscShouldLoad = true
-        }
+        syncModConfigurations(distribution)
+        ensureJavaSettings(distribution)
+        await showMainUI(distribution)
+    } catch (error) {
+        console.error('Unable to load the BigMonCraft distribution.', error)
+        showFatalStartupError()
     }
-})
+}, { once: true })
 
 // Util for development
 async function devModeToggle() {

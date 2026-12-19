@@ -23,13 +23,17 @@ const logger = LoggerUtil.getLogger('ProcessBuilder')
  */
 class ProcessBuilder {
 
-    constructor(distroServer, vanillaManifest, modManifest, authUser, launcherVersion){
+    constructor(distroServer, vanillaManifest, modManifest, authUser, launcherVersion, nickname){
         this.gameDir = path.join(ConfigManager.getInstanceDirectory(), distroServer.rawServer.id)
         this.commonDir = ConfigManager.getCommonDirectory()
         this.server = distroServer
         this.vanillaManifest = vanillaManifest
         this.modManifest = modManifest
         this.authUser = authUser
+        this.bigBangCraftNickname = (authUser.type === 'offline' || authUser.type === 'microsoft')
+            && distroServer.rawServer.id === 'bigmoncraft' && distroServer.hostname === 'play.bigbangcraft.com.br'
+            && /^[A-Za-z0-9_]{3,16}$/.test(nickname || '') ? nickname : null
+        this.playerName = this.bigBangCraftNickname || authUser.displayName.trim()
         this.launcherVersion = launcherVersion
         this.forgeModListFile = path.join(this.gameDir, 'forgeMods.list') // 1.13+
         this.fmlDir = path.join(this.gameDir, 'forgeModList.json')
@@ -326,7 +330,7 @@ class ProcessBuilder {
     }
 
     _processAutoConnectArg(args){
-        if(ConfigManager.getAutoConnect() && this.server.rawServer.autoconnect){
+        if(this.bigBangCraftNickname || (ConfigManager.getAutoConnect() && this.server.rawServer.autoconnect)){
             if(mcVersionAtLeast('1.20', this.server.rawServer.minecraftVersion)){
                 args.push('--quickPlayMultiplayer')
                 args.push(`${this.server.hostname}:${this.server.port}`)
@@ -404,13 +408,14 @@ class ProcessBuilder {
         const argDiscovery = /\${*(.*)}/
 
         // JVM Arguments First
-        let args = this.vanillaManifest.arguments.jvm
+        let args = [...(this.vanillaManifest.arguments?.jvm ?? [])]
+        const modArguments = this.modManifest.arguments ?? {}
 
         // Debug securejarhandler
         // args.push('-Dbsl.debug=true')
 
-        if(this.modManifest.arguments.jvm != null) {
-            for(const argStr of this.modManifest.arguments.jvm) {
+        if(modArguments.jvm != null) {
+            for(const argStr of modArguments.jvm) {
                 args.push(argStr
                     .replaceAll('${library_directory}', this.libPath)
                     .replaceAll('${classpath_separator}', ProcessBuilder.getClasspathSeparator())
@@ -434,7 +439,7 @@ class ProcessBuilder {
         args.push(this.modManifest.mainClass)
 
         // Vanilla Arguments
-        args = args.concat(this.vanillaManifest.arguments.game)
+        args = args.concat(this.vanillaManifest.arguments?.game ?? [])
 
         for(let i=0; i<args.length; i++){
             if(typeof args[i] === 'object' && args[i].rules != null){
@@ -488,7 +493,7 @@ class ProcessBuilder {
                     let val = null
                     switch(identifier){
                         case 'auth_player_name':
-                            val = this.authUser.displayName.trim()
+                            val = this.playerName
                             break
                         case 'version_name':
                             //val = vanillaManifest.id
@@ -510,7 +515,7 @@ class ProcessBuilder {
                             val = this.authUser.accessToken
                             break
                         case 'user_type':
-                            val = this.authUser.type === 'microsoft' ? 'msa' : 'mojang'
+                            val = this.authUser.type === 'microsoft' ? 'msa' : this.authUser.type === 'offline' ? 'legacy' : 'mojang'
                             break
                         case 'version_type':
                             val = this.vanillaManifest.type
@@ -546,7 +551,9 @@ class ProcessBuilder {
         
 
         // Forge Specific Arguments
-        args = args.concat(this.modManifest.arguments.game)
+        if(modArguments.game != null) {
+            args = args.concat(modArguments.game)
+        }
 
         // Filter null values
         args = args.filter(arg => {
@@ -572,7 +579,7 @@ class ProcessBuilder {
                 let val = null
                 switch(identifier){
                     case 'auth_player_name':
-                        val = this.authUser.displayName.trim()
+                        val = this.playerName
                         break
                     case 'version_name':
                         //val = vanillaManifest.id
@@ -594,7 +601,7 @@ class ProcessBuilder {
                         val = this.authUser.accessToken
                         break
                     case 'user_type':
-                        val = this.authUser.type === 'microsoft' ? 'msa' : 'mojang'
+                        val = this.authUser.type === 'microsoft' ? 'msa' : this.authUser.type === 'offline' ? 'legacy' : 'mojang'
                         break
                     case 'user_properties': // 1.8.9 and below.
                         val = '{}'

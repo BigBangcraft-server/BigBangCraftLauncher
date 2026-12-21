@@ -739,11 +739,17 @@ class ProcessBuilder {
                     // Location of native zip.
                     const to = path.join(this.libPath, artifact.path)
 
-                    let zip = new AdmZip(to)
-                    let zipEntries = zip.getEntries()
+                    if(!fs.existsSync(to)) {
+                        throw new Error('Native library archive missing: ' + artifact.path)
+                    }
+                    const zipEntries = new AdmZip(to).getEntries()
 
                     // Unzip the native zip.
                     for(let i=0; i<zipEntries.length; i++){
+                        if(zipEntries[i].isDirectory) {
+                            continue
+                        }
+
                         const fileName = zipEntries[i].entryName
 
                         let shouldExclude = false
@@ -757,11 +763,8 @@ class ProcessBuilder {
 
                         // Extract the file.
                         if(!shouldExclude){
-                            fs.writeFile(path.join(tempNativePath, fileName), zipEntries[i].getData(), (err) => {
-                                if(err){
-                                    logger.error('Error while extracting native library:', err)
-                                }
-                            })
+                            // Complete native extraction before the JVM can load LWJGL.
+                            fs.outputFileSync(path.join(tempNativePath, fileName), zipEntries[i].getData())
                         }
 
                     }
@@ -784,8 +787,10 @@ class ProcessBuilder {
                     // Location of native zip.
                     const to = path.join(this.libPath, artifact.path)
 
-                    let zip = new AdmZip(to)
-                    let zipEntries = zip.getEntries()
+                    if(!fs.existsSync(to)) {
+                        throw new Error('Native library archive missing: ' + artifact.path)
+                    }
+                    const zipEntries = new AdmZip(to).getEntries()
 
                     // Unzip the native zip.
                     for(let i=0; i<zipEntries.length; i++){
@@ -808,11 +813,8 @@ class ProcessBuilder {
 
                         // Extract the file.
                         if(!shouldExclude){
-                            fs.writeFile(path.join(tempNativePath, extractName), zipEntries[i].getData(), (err) => {
-                                if(err){
-                                    logger.error('Error while extracting native library:', err)
-                                }
-                            })
+                            // Complete native extraction before the JVM can load LWJGL.
+                            fs.outputFileSync(path.join(tempNativePath, extractName), zipEntries[i].getData())
                         }
 
                     }

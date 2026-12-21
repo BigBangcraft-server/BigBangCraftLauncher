@@ -54,6 +54,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test native library extraction
+        run: node tools/test-native-extraction.js
+
       - name: Build installer
         run: npm run ${{ matrix.script }} -- --publish never
 

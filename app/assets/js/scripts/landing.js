@@ -7,27 +7,25 @@ const {
     getServerStatus
 }                             = require('helios-core/mojang')
 const {
-    isDisplayableError,
-    validateLocalFile
+    isDisplayableError
 }                             = require('helios-core/common')
 const {
     FullRepair,
     DistributionIndexProcessor,
-    MojangIndexProcessor,
-    downloadFile
+    MojangIndexProcessor
 }                             = require('helios-core/dl')
 const {
     validateSelectedJvm,
     ensureJavaDirIsRoot,
     javaExecFromRoot,
     discoverBestJvmInstallation,
-    latestOpenJDK,
     extractJdk
 }                             = require('helios-core/java')
 
 // Internal Requirements
 const DiscordWrapper          = require('./assets/js/discordwrapper')
 const ProcessBuilder          = require('./assets/js/processbuilder')
+const { downloadVerifiedJava } = require('./assets/js/javadownload')
 
 // Launch Elements
 const launch_content          = document.getElementById('launch_content')
@@ -293,7 +291,7 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
                 await downloadJava(effectiveJavaOptions, launchAfter)
             } catch(err) {
                 loggerLanding.error('Unhandled error in Java Download', err)
-                showLaunchFailure(Lang.queryJS('landing.systemScan.javaDownloadFailureTitle'), Lang.queryJS('landing.systemScan.javaDownloadFailureText'))
+                showLaunchFailure('Não foi possível instalar o Java', 'O download automático falhou. Tente novamente ou instale manualmente o JDK compatível com o modpack e selecione o executável nas configurações do launcher.')
             }
         })
         setDismissHandler(() => {
@@ -338,27 +336,13 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
 
 async function downloadJava(effectiveJavaOptions, launchAfter = true) {
 
-    // TODO Error handling.
-    // asset can be null.
-    const asset = await latestOpenJDK(
+    const asset = await downloadVerifiedJava(
         effectiveJavaOptions.suggestedMajor,
         ConfigManager.getDataDirectory(),
-        effectiveJavaOptions.distribution)
-
-    if(asset == null) {
-        throw new Error(Lang.queryJS('landing.downloadJava.findJdkFailure'))
-    }
-
-    let received = 0
-    await downloadFile(asset.url, asset.path, ({ transferred }) => {
-        received = transferred
-        setDownloadPercentage(Math.trunc((transferred/asset.size)*100))
-    })
-    setDownloadPercentage(100)
-
-    if(received !== asset.size || !await validateLocalFile(asset.path, asset.algo, asset.hash)) {
-        throw new Error(Lang.queryJS('landing.downloadJava.javaDownloadCorruptedError'))
-    }
+        effectiveJavaOptions.distribution,
+        setDownloadPercentage,
+        { warn: err => loggerLanding.warn('Java download provider failed', err) }
+    )
 
     // Extract
     // Show installing progress bar.
@@ -377,10 +361,13 @@ async function downloadJava(effectiveJavaOptions, launchAfter = true) {
         setLaunchDetails(eLStr + dotStr)
     }, 750)
 
-    const newJavaExec = await extractJdk(asset.path).finally(() => clearInterval(extractListener))
-
-    // Extraction complete, remove the loading from the OS progress bar.
-    remote.getCurrentWindow().setProgressBar(-1)
+    const newJavaExec = await extractJdk(asset.path).finally(() => {
+        clearInterval(extractListener)
+        remote.getCurrentWindow().setProgressBar(-1)
+    })
+    if(!newJavaExec || !await validateSelectedJvm(ensureJavaDirIsRoot(newJavaExec), effectiveJavaOptions.supported)) {
+        throw new Error('O Java baixado não pôde ser validado após a extração.')
+    }
 
     // Extraction completed successfully.
     ConfigManager.setJavaExecutable(ConfigManager.getSelectedServer(), newJavaExec)
